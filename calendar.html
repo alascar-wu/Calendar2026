@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>2026 丙午马年·全动态文墨日历</title>
+    <style>
+        :root { --card-w: 420px; --card-h: 750px; }
+        body { 
+            display: flex; justify-content: center; align-items: center; 
+            height: 100vh; margin: 0; background: #000; 
+            font-family: "Kaiti", "STKaiti", "华文楷体", serif; 
+            overflow: hidden; color: white;
+        }
+
+        /* 音乐图标 */
+        #music-btn { position: fixed; top: 25px; right: 25px; z-index: 100; cursor: pointer; font-size: 26px; }
+        .playing { animation: pulse 2s infinite; opacity: 1 !important; }
+        @keyframes pulse { 0% { transform: scale(1); } 50% { transform: scale(1.2); } 100% { transform: scale(1); } }
+
+        /* 粒子画布 */
+        #canvas-particles { position: absolute; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; z-index: 5; }
+
+        .calendar-container { position: relative; width: var(--card-w); height: var(--card-h); perspective: 1000px; }
+
+        .month-card {
+            position: absolute; width: 100%; height: 100%;
+            border-radius: 30px; box-shadow: 0 40px 80px rgba(0,0,0,1);
+            display: none; flex-direction: column; overflow: hidden;
+            transition: transform 0.3s ease-out;
+        }
+        .month-card.active { display: flex; }
+
+        /* 背景缩放动画 */
+        .bg-layer {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            background-size: cover; background-position: center;
+            z-index: -1; animation: kenburns 25s infinite alternate ease-in-out;
+        }
+        @keyframes kenburns { 0% { transform: scale(1); } 100% { transform: scale(1.15); } }
+
+        .overlay { 
+            background: linear-gradient(to bottom, rgba(0,0,0,0) 0%, rgba(0,0,0,0.5) 100%);
+            height: 100%; width: 100%; padding: 40px; box-sizing: border-box;
+            display: flex; flex-direction: column; justify-content: space-between;
+            position: relative; z-index: 10;
+        }
+
+        .content-top { display: flex; flex-direction: row; justify-content: flex-start; align-items: flex-start; height: 380px; padding-top: 10px; }
+
+        /* 左侧双竖排标题 */
+        .title-group { display: flex; flex-direction: row; gap: 15px; padding-right: 20px; border-right: 1px solid rgba(184,134,11,0.3); }
+        .vertical-text { writing-mode: vertical-rl; text-orientation: upright; letter-spacing: 8px; font-weight: 900; color: #B8860B; }
+        .title-month { font-size: 48px; } 
+        .title-theme { font-size: 36px; opacity: 0.9; padding-top: 20px; } 
+
+        /* 诗句横排 */
+        .poem-main { 
+            flex: 1; font-size: 20px; letter-spacing: 5px; line-height: 2.3; 
+            color: #3D352A; font-weight: 900; text-align: center;
+            padding: 22px 15px; background: rgba(255, 255, 255, 0.15); 
+            backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+            border-radius: 12px; margin-top: 50px; margin-left: 15px;
+            animation: fadeInUp 1.2s ease-out;
+        }
+        @keyframes fadeInUp { from { opacity: 0; transform: translateY(15px); } to { opacity: 1; transform: translateY(0); } }
+
+        /* 特色月份颜色 */
+        .month-card:nth-child(2) .poem-main { color: #FFFFFF !important; }
+        .month-card:nth-child(2) .vertical-text { color: #FFD700 !important; }
+        .month-card:nth-child(5) .poem-main { color: #1A3026 !important; }
+        .month-card:nth-child(5) .vertical-text { color: #8B4513 !important; }
+        .month-card:nth-child(10) .poem-main { color: #E8E8E8 !important; }
+        .month-card:nth-child(10) .vertical-text { color: #F7E7CE !important; }
+        .month-card:nth-child(12) .poem-main { color: #F8F8FF !important; }
+        .month-card:nth-child(12) .vertical-text { color: #FFDF00 !important; }
+
+        /* 日历组件 */
+        .calendar-box {
+            background: rgba(255, 255, 255, 0.08); backdrop-filter: blur(15px);
+            border-radius: 20px; padding: 20px; border: 1px solid rgba(255, 255, 255, 0.15); margin-bottom: 5px;
+        }
+        .days-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 10px; }
+        .weekday { font-size: 13px; color: rgba(255,255,255,0.6); text-align: center; margin-bottom: 8px; font-weight: 900; }
+        .day-cell { text-align: center; min-height: 45px; }
+        .day-cell .num { font-size: 19px; font-family: "Constantia", serif; font-weight: 900; display: block; }
+        .day-cell .lunar { font-size: 10px; opacity: 0.9; display: block; margin-top: 2px; font-weight: 700; }
+        .solar-term { color: #ffd700; font-weight: 900; } 
+        .holiday { color: #ff6b6b; font-weight: 900; }
+
+        .nav-btn { position: absolute; top: 50%; transform: translateY(-50%); background: rgba(255,255,255,0.1); border: none; color: white; width: 44px; height: 44px; cursor: pointer; border-radius: 50%; z-index: 20; }
+        #prev { left: -75px; } #next { right: -75px; }
+        @media (max-width: 600px) { #prev { left: 10px; } #next { right: 10px; } .calendar-container { transform: scale(0.8); } }
+    </style>
+</head>
+<body>
+
+    <canvas id="canvas-particles"></canvas>
+    <div id="music-btn" onclick="toggleMusic()">🎵</div>
+    <audio id="bgm" loop src="calendar_bgm.mp3"></audio>
+
+    <div class="calendar-container" id="container">
+        <button id="prev" class="nav-btn" onclick="changeMonth(-1)">❮</button>
+        <div id="cards-wrapper"></div>
+        <button id="next" class="nav-btn" onclick="changeMonth(1)">❯</button>
+    </div>
+
+<script>
+    const monthNames = ["一月", "二月", "三月", "四月", "五月", "六月", "七月", "八月", "九月", "十月", "十一月", "十二月"];
+    const yearData = {
+        1: { bg: "1.jpg", theme: "岁寒三友", poem: "松枝傲雪擎金骨<br>梅蕊凝霜点绛唇" },
+        2: { bg: "2.jpg", theme: "东风解冻", poem: "冰裂金丝春水醒<br>柳梢点翠唤莺啼" },
+        3: { bg: "3.jpg", theme: "草木蔓发", poem: "垂柳蘸波金线舞<br>新燕裁云碧空吟" },
+        4: { bg: "4.jpg", theme: "清明雨意", poem: "远山含黛烟笼纱<br>梨花带雨落谁家" },
+        5: { bg: "5.jpg", theme: "繁花似锦", poem: "牡丹倾国金描骨<br>一抹嫣红醉石苔" },
+        6: { bg: "6.jpg", theme: "端阳竞渡", poem: "龙舟破浪金鳞跃<br>粽叶裹香墨色沉" },
+        7: { bg: "7.jpg", theme: "映日荷花", poem: "荷尖立蜓金点墨<br>水波潋滟碧生凉" },
+        8: { bg: "8.jpg", theme: "秋风送爽", poem: "向日倾阳金焰暖<br>芦花摇月素心闲" },
+        9: { bg: "9.jpg", theme: "桂子飘香", poem: "月满金轮云翳薄<br>桂香暗度玉壶空" },
+        10: { bg: "10.jpg", theme: "层林尽染", poem: "紫宸衔暮千峰隐<br>金篆浮岚万壑沉" },
+        11: { bg: "11.jpg", theme: "银杏满地", poem: "银杏辞秋金扇落<br>乳白凝冬岁月安" },
+        12: { bg: "12.jpg", theme: "冬至围炉", poem: "提灯映雪金窗暖<br>寒梅破晓岁华新" }
+    };
+
+    const holidays = { 1:{1:"元旦"}, 2:{17:"春节", 18:"初二"}, 4:{5:"清明"}, 5:{1:"劳动"}, 6:{19:"端午"}, 9:{25:"中秋"}, 10:{1:"国庆"} };
+    const terms = { 1:{5:"小寒", 20:"大寒"}, 2:{4:"立春", 18:"雨水"}, 3:{5:"惊蛰", 20:"春分"}, 4:{5:"清明", 20:"谷雨"}, 5:{5:"立夏", 21:"小满"}, 6:{5:"芒种", 21:"夏至"}, 7:{7:"小暑", 23:"大暑"}, 8:{7:"立秋", 23:"处暑"}, 9:{7:"白露", 23:"秋分"}, 10:{8:"寒露", 23:"霜降"}, 11:{7:"立冬", 22:"小雪"}, 12:{7:"大雪", 22:"冬至"} };
+
+    let currentIdx = 0;
+    
+    function init() {
+        const wrapper = document.getElementById('cards-wrapper');
+        for (let m = 1; m <= 12; m++) {
+            const card = document.createElement('div');
+            card.className = `month-card ${m === 1 ? 'active' : ''}`;
+            let html = `<div class="bg-layer" style="background-image: url('${yearData[m].bg}')"></div>`;
+            html += `<div class="overlay">
+                        <div class="content-top">
+                            <div class="title-group">
+                                <div class="vertical-text title-month">${monthNames[m-1]}</div>
+                                <div class="vertical-text title-theme">${yearData[m].theme}</div>
+                            </div>
+                            <div class="poem-main">${yearData[m].poem}</div>
+                        </div>
+                        <div class="calendar-box">
+                            <div class="days-grid">`;
+            
+            ['日','一','二','三','四','五','六'].forEach(w => html += `<div class="weekday">${w}</div>`);
+            const firstDay = new Date(2026, m-1, 1).getDay();
+            const totalDays = new Date(2026, m, 0).getDate();
+            for (let i = 0; i < firstDay; i++) html += `<div></div>`;
+            for (let d = 1; d <= totalDays; d++) {
+                const holiday = (holidays[m] && holidays[m][d]) || "";
+                const term = (terms[m] && terms[m][d]) || "";
+                const lunar = term ? `<span class="solar-term">${term}</span>` : (holiday ? `<span class="holiday">${holiday}</span>` : getLunarDayName(d));
+                html += `<div class="day-cell"><span class="num">${d}</span><span class="lunar">${lunar}</span></div>`;
+            }
+            html += `</div></div></div>`;
+            card.innerHTML = html;
+            wrapper.appendChild(card);
+        }
+        updateParticles(); 
+    }
+
+    function getLunarDayName(d) {
+        const numbers = ["十", "一", "二", "三", "四", "五", "六", "七", "八", "九"];
+        const day = d % 30 || 30;
+        if (day === 10) return "初十";
+        if (day < 10) return "初" + numbers[day];
+        if (day < 20) return "十" + numbers[day % 10];
+        if (day === 20) return "二十";
+        if (day < 30) return "廿" + numbers[day % 10];
+        return "三十";
+    }
+
+    function changeMonth(step) {
+        const cards = document.querySelectorAll('.month-card');
+        cards[currentIdx].classList.remove('active');
+        currentIdx = (currentIdx + step + 12) % 12;
+        cards[currentIdx].classList.add('active');
+        updateParticles(); 
+    }
+
+    // --- 粒子系统 ---
+    const canvas = document.getElementById('canvas-particles');
+    const ctx = canvas.getContext('2d');
+    let particles = [];
+
+    function resize() { canvas.width = window.innerWidth; canvas.height = window.innerHeight; }
+    window.addEventListener('resize', resize);
+    resize();
+
+    class Particle {
+        constructor(type) {
+            this.type = type;
+            this.x = Math.random() * canvas.width;
+            this.y = Math.random() * canvas.height;
+            this.size = (type === 'snow') ? (Math.random() * 2 + 3) : (type === 'firefly' ? Math.random() * 3 + 2 : Math.random() * 8 + 6);
+            this.speedX = Math.random() * 1 - 0.5;
+            this.speedY = (type === 'firefly') ? (Math.random() * 0.4 - 0.2) : (Math.random() * 1.5 + 0.5);
+            this.angle = Math.random() * Math.PI * 2;
+            this.spin = Math.random() * 0.05 - 0.025;
+            this.opacity = Math.random() * 0.6 + 0.3;
+            this.color = this.getColor(type);
+        }
+        getColor(type) {
+            if (type === 'snow') return '255, 255, 255';
+            if (type === 'petal') return '255, 192, 203';
+            if (type === 'leaf') return '218, 165, 32';
+            return '255, 255, 100'; 
+        }
+        update() {
+            this.y += this.speedY;
+            this.x += this.speedX + Math.sin(this.angle) * 0.3;
+            this.angle += this.spin;
+            if (this.y > canvas.height) { this.y = -20; this.x = Math.random() * canvas.width; }
+        }
+        draw() {
+            ctx.save(); ctx.translate(this.x, this.y); ctx.rotate(this.angle);
+            ctx.fillStyle = `rgba(${this.color}, ${this.opacity})`;
+            if (this.type === 'snow') {
+                ctx.lineWidth = 1; ctx.strokeStyle = `rgba(255,255,255,${this.opacity})`;
+                for(let i=0; i<3; i++) { ctx.rotate(Math.PI/3); ctx.beginPath(); ctx.moveTo(-this.size,0); ctx.lineTo(this.size,0); ctx.stroke(); }
+            } else if (this.type === 'petal') {
+                ctx.beginPath(); ctx.ellipse(0,0,this.size,this.size/1.8,0,0,Math.PI*2); ctx.fill();
+            } else if (this.type === 'leaf') {
+                ctx.beginPath(); ctx.moveTo(0,-this.size); ctx.lineTo(this.size/1.5,0); ctx.lineTo(0,this.size); ctx.lineTo(-this.size/1.5,0); ctx.closePath(); ctx.fill();
+            } else {
+                ctx.shadowBlur=15; ctx.shadowColor="rgba(255,255,100,0.8)"; ctx.beginPath(); ctx.arc(0,0,this.size/2,0,Math.PI*2); ctx.fill();
+            }
+            ctx.restore();
+        }
+    }
+
+    function updateParticles() {
+        particles = [];
+        let m = currentIdx + 1;
+        let type = 'firefly';
+        if ([12, 1, 2].includes(m)) type = 'snow';
+        else if ([3, 4, 5].includes(m)) type = 'petal';
+        else if ([9, 10, 11].includes(m)) type = 'leaf';
+        for (let i = 0; i < 40; i++) particles.push(new Particle(type));
+    }
+
+    function animate() {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        particles.forEach(p => { p.update(); p.draw(); });
+        requestAnimationFrame(animate);
+    }
+    animate();
+
+    function toggleMusic() {
+        const bgm = document.getElementById('bgm');
+        if (bgm.paused) { bgm.play(); document.getElementById('music-btn').classList.add('playing'); } 
+        else { bgm.pause(); document.getElementById('music-btn').classList.remove('playing'); }
+    }
+
+    window.onload = () => { init(); document.body.onclick = () => { if(bgm.paused) { bgm.play(); document.getElementById('music-btn').classList.add('playing'); } } };
+</script>
+</body>
+</html>
